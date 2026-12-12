@@ -1,0 +1,422 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Excisa documentation: install, configure and use the redaction service</title>
+<meta name="description" content="How to run Excisa with Docker, size it, choose detection layers, connect a language model, use the review page and the REST API, and read the verification result.">
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta name="theme-color" content="#141b2d">
+<link rel="canonical" href="https://excisa.com/docs.html">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Excisa">
+<meta property="og:url" content="https://excisa.com/docs.html">
+<meta property="og:title" content="Excisa documentation">
+<meta property="og:description" content="Install, size, configure and use Excisa, the self-hosted PDF redaction service.">
+<meta property="og:image" content="https://excisa.com/img/social-card.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="/site.css">
+</head>
+<body>
+
+<header class="top">
+  <div class="wrap">
+    <a class="logo" href="/"><picture>
+      <source srcset="/img/excisa-dark.svg" media="(prefers-color-scheme: dark)">
+      <img src="/img/excisa-light.svg" alt="Excisa">
+    </picture></a>
+    <nav>
+      <a href="/#how">How it works</a>
+      <a href="/#results">Results</a>
+      <a href="/#pricing">Pricing</a>
+      <a href="/docs.html" aria-current="page">Docs</a>
+      <a href="/icepdf-support.html"><span class="wide">icepdf </span>support</a>
+      <a href="/#contact">Contact</a>
+    </nav>
+  </div>
+</header>
+
+<main class="doc">
+<section class="hero">
+  <div class="wrap">
+    <span class="tag">Early access</span>
+    <h1>Documentation</h1>
+    <p class="lead">How to run Excisa, size it, choose what it looks for, connect a language model, and use the review
+      page and the API.</p>
+    <p class="muted small">The Docker image is published with the first release. Until then,
+      <a href="mailto:hello@excisa.com">ask us</a> for access.</p>
+    <nav class="toc" aria-label="On this page">
+      <ol>
+        <li><a href="#quick-start">Quick start</a></li>
+        <li><a href="#sizing">Sizing and throughput</a></li>
+        <li><a href="#review">The review page</a></li>
+        <li><a href="#layers">Detection layers</a></li>
+        <li><a href="#language-model">Connecting a language model</a></li>
+        <li><a href="#settings">Settings</a></li>
+        <li><a href="#api">REST API</a></li>
+        <li><a href="#results">Reading the result</a></li>
+        <li><a href="#data">Where your documents go</a></li>
+        <li><a href="#licence">Licence file</a></li>
+        <li><a href="#limits">Known limits</a></li>
+      </ol>
+    </nav>
+  </div>
+</section>
+
+<section id="quick-start" class="alt">
+  <div class="wrap">
+    <h2>Quick start</h2>
+    <p>Excisa is one Docker image. It contains the service, the review page, our names model and English OCR. It
+      needs nothing else to run.</p>
+<pre><code>docker run -d --name excisa -p 8080:8080 -m 4g ghcr.io/excisa/excisa:&lt;version&gt;</code></pre>
+    <p>Open <code>http://localhost:8080/</code>, upload a PDF, review what was found, and redact. Startup takes about
+      10 seconds; <code>docker ps</code> shows the container as <code>healthy</code> once it's ready.</p>
+    <p>Without a licence file, every page of the redacted PDF is watermarked "Excisa unlicensed - evaluation and
+      education use only". Everything else works the same. See <a href="#licence">Licence file</a>.</p>
+    <p>Check the image is ours before you run it. Each image is signed with
+      <a href="https://docs.sigstore.dev/">Sigstore</a> cosign, keylessly, by our build:</p>
+<pre><code>cosign verify ghcr.io/excisa/excisa@&lt;digest&gt; \
+  --certificate-identity https://github.com/excisa/excisa/.github/workflows/build.yml@refs/heads/main \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com</code></pre>
+  </div>
+</section>
+
+<section id="sizing">
+  <div class="wrap">
+    <h2>Sizing and throughput</h2>
+    <p class="lead">Rules and the names model run on the CPU. The language model runs on a GPU you provide and sets
+      the pace whenever it's on.</p>
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>Layers</th><th>Throughput</th><th>Where the time goes</th></tr></thead>
+      <tbody>
+        <tr><td>Rules only</td><td>about 40,000 pages an hour per vCPU</td><td>Reading the text</td></tr>
+        <tr><td>Rules and names (the default)</td><td>about 2,000 pages an hour per vCPU</td><td>The names model reads
+          every word</td></tr>
+        <tr><td>Scanned pages</td><td>0.5 to 1.5 s a page for OCR, typically, 2 pages at once by default</td><td>OCR at
+          300 dpi</td></tr>
+        <tr><td>With the language model</td><td>about 200 pages an hour per consumer GPU</td><td>The model: 4 to 12 s
+          for an ordinary page, up to a minute for a roster with dozens of names</td></tr>
+      </tbody>
+    </table>
+    </div>
+    <p>Rules and names, by number of vCPUs, measured with the full job flow (upload, proposals, redaction, download)
+      on our evaluation set's mix of letters, forms, invoices, minutes and rosters:</p>
+    <div class="table-wrap">
+    <table class="narrow">
+      <thead><tr><th>vCPUs</th><th>Pages an hour</th></tr></thead>
+      <tbody>
+        <tr><td>2</td><td>4,500</td></tr>
+        <tr><td>4</td><td>8,500</td></tr>
+        <tr><td>8</td><td>14,700</td></tr>
+        <tr><td>16</td><td>16,900</td></tr>
+      </tbody>
+    </table>
+    </div>
+    <p>A vCPU here is one hardware thread, as in a cloud instance. Even 4 vCPUs handles far more than a records or
+      legal team redacts in a day.</p>
+    <p><b>Memory.</b> About 2 GB at rest with names and OCR, and up to 3.7 GB with four documents in progress at once.
+      Give the container at least 4 GB, and more for heavy parallel use.</p>
+    <p><b>Language model.</b> qwen2.5:14b (about 10 GB) fits a 16 GB GPU. Asking about 2 pages at once is about 30%
+      faster than one at a time on such a card. A server GPU with vLLM batches many more.</p>
+    <p class="muted small note">Measured on one 16-core desktop (Ryzen 9 5900XT, dual-channel memory) and one consumer
+      GPU (Radeon RX 9060 XT, 16 GB). Above 8 vCPUs that desktop was limited by memory bandwidth, so servers with more
+      memory channels should do better. Your documents and hardware will differ: denser pages take longer.</p>
+  </div>
+</section>
+
+<section id="review" class="alt">
+  <div class="wrap">
+    <h2>The review page</h2>
+    <ol class="steps">
+      <li><b>Upload.</b> Choose a PDF, tick the layers to run and, with the language model, say what to find
+        ("anything that identifies the patient, but not the staff"). You can also list words or phrases to remove
+        wherever they appear.</li>
+      <li><b>Review.</b> Each proposal is boxed and numbered on the page and listed with its reason, coloured by the
+        layer that found it. Click a box or untick it to leave it out. Proposals marked "unsure, check before
+        ticking" start unticked.</li>
+      <li><b>Add what was missed.</b> Type a word or phrase, or drag across text on the page; by default every
+        occurrence in the document is added. To remove a signature, stamp or photo, switch to drawing an area and
+        drag a box over it.</li>
+      <li><b>Redact.</b> Each page is shown before and after, with what was removed outlined. Download the PDF,
+        read the verification report, or delete the job.</li>
+    </ol>
+    <p>The job id stays in the page address, so reloading resumes the job. A job and its files are kept for an hour
+      by default.</p>
+  </div>
+</section>
+
+<section id="layers">
+  <div class="wrap">
+    <h2>Detection layers</h2>
+    <p class="lead">Each job chooses which layers run. A layer the server doesn't have is shown but can't be
+      ticked.</p>
+    <div class="grid">
+      <div class="card layer rules">
+        <h3>Rules</h3>
+        <p>E-mail addresses, phone numbers (North American, international and UK/Australian national formats),
+          card numbers (Luhn-checked), postal addresses (US, UK, Canada, Australia), ID numbers (SSN, UK NI,
+          IBAN, and labelled numbers such as passport, MRN or policy numbers) and labelled dates of birth. Always
+          on.</p>
+      </div>
+      <div class="card layer names">
+        <h3>Names</h3>
+        <p>Our names model, in the image. Every name it finds is then searched for on every page and in every form
+          field, so repeats aren't missed. A single word it isn't sure of starts unticked.</p>
+      </div>
+      <div class="card layer llm">
+        <h3>Your instruction</h3>
+        <p>A language model on a server you run reads each page against a plain-language instruction. It proposes
+          passages with reasons; a passage counts only where it really occurs on the page. Off until you
+          <a href="#language-model">connect one</a>.</p>
+      </div>
+    </div>
+    <p>Scanned pages (fewer than 20 letters of text) are read with OCR first, so every layer works on them. Text in
+      form fields is checked too.</p>
+  </div>
+</section>
+
+<section id="language-model" class="alt">
+  <div class="wrap">
+    <h2>Connecting a language model</h2>
+    <p>The language model runs beside Excisa, ideally on a GPU, never inside it. Point Excisa at one of these.</p>
+    <h3>Ollama</h3>
+<pre><code>ollama pull qwen2.5:14b
+docker run -d -p 8080:8080 -m 4g --add-host=host.docker.internal:host-gateway \
+  -e REDACTION_LLM_OLLAMA_URL=http://host.docker.internal:11434 \
+  -e REDACTION_LLM_PARALLEL=2 \
+  ghcr.io/excisa/excisa:&lt;version&gt;</code></pre>
+    <p>For 2 pages at once, also start Ollama with <code>OLLAMA_NUM_PARALLEL=2</code>; otherwise the second request
+      waits. qwen2.5:14b is the model we test against and recommend.</p>
+    <h3>Any OpenAI-compatible server</h3>
+    <p>vLLM, llama.cpp's server, LM Studio, or a hosted service your organisation has an agreement with:</p>
+<pre><code>docker run -d -p 8080:8080 -m 4g \
+  -e REDACTION_LLM_OPENAI_URL=http://gpu-server:8000/v1 \
+  -e REDACTION_LLM_MODEL=Qwen/Qwen2.5-14B-Instruct \
+  -e REDACTION_LLM_API_KEY=... \
+  ghcr.io/excisa/excisa:&lt;version&gt;</code></pre>
+    <p>The server must support structured output (<code>response_format</code> with a JSON schema). The key is
+      optional and is sent as a bearer token.</p>
+    <div class="card callout">
+      <h3>Where page text goes</h3>
+      <p>Whichever server you choose receives the text of every page a job sends to the language model. Nothing is
+        sent anywhere unless an administrator sets one of these addresses. The upload form, the review page and the
+        job's record all name the server the text went to. A hosted service takes the text off your network, so
+        check that your agreement with its provider covers it.</p>
+    </div>
+    <p>Models differ a lot in what they find and what they wrongly propose, even the same model on different servers.
+      We can score yours on our evaluation set before you rely on it.</p>
+  </div>
+</section>
+
+<section id="settings">
+  <div class="wrap">
+    <h2>Settings</h2>
+    <p>Set as environment variables (<code>-e NAME=value</code>). All are optional.</p>
+    <div class="table-wrap">
+    <table class="settings">
+      <thead><tr><th>Variable</th><th>Default</th><th>Meaning</th></tr></thead>
+      <tbody>
+        <tr><th colspan="3" class="group">Jobs</th></tr>
+        <tr><td><code>REDACTION_JOBS_TTL</code></td><td><code>PT1H</code></td><td>How long a job and its files are kept
+          (ISO 8601 duration)</td></tr>
+        <tr><td><code>REDACTION_JOBS_DIR</code></td><td><code>/tmp/redaction-jobs</code></td><td>Where job files live
+          while a job exists</td></tr>
+        <tr><td><code>SPRING_SERVLET_MULTIPART_MAX_FILE_SIZE</code></td><td><code>200MB</code></td><td>Largest
+          upload (also set <code>..._MAX_REQUEST_SIZE</code>)</td></tr>
+        <tr><th colspan="3" class="group">Names and OCR</th></tr>
+        <tr><td><code>REDACTION_NER_MODEL_DIR</code></td><td>the model in the image</td><td>Another names model's folder;
+          empty turns names off</td></tr>
+        <tr><td><code>REDACTION_NER_MIN_SCORE</code></td><td>the model's</td><td>Lowest confidence proposed as a
+          name</td></tr>
+        <tr><td><code>REDACTION_OCR_TESSDATA</code></td><td><code>/app/tessdata</code></td><td>OCR language data; empty
+          turns OCR off</td></tr>
+        <tr><td><code>REDACTION_OCR_LANGUAGE</code></td><td><code>eng</code></td><td>OCR language(s), such as
+          <code>eng+fra</code>, if their data is in the folder</td></tr>
+        <tr><td><code>REDACTION_OCR_INSTANCES</code></td><td><code>2</code></td><td>Pages read with OCR at once</td></tr>
+        <tr><th colspan="3" class="group">Language model</th></tr>
+        <tr><td><code>REDACTION_LLM_OLLAMA_URL</code></td><td>(none)</td><td>An Ollama server</td></tr>
+        <tr><td><code>REDACTION_LLM_OPENAI_URL</code></td><td>(none)</td><td>Or an OpenAI-compatible API's base address,
+          up to <code>/v1</code></td></tr>
+        <tr><td><code>REDACTION_LLM_API_KEY</code></td><td>(none)</td><td>Key for that API</td></tr>
+        <tr><td><code>REDACTION_LLM_MODEL</code></td><td><code>qwen2.5:14b</code> with Ollama</td><td>The model's name
+          on that server; required with an OpenAI-compatible API</td></tr>
+        <tr><td><code>REDACTION_LLM_PARALLEL</code></td><td><code>1</code></td><td>Pages asked about at once; match the
+          server's slots</td></tr>
+        <tr><td><code>REDACTION_LLM_TIMEOUT</code></td><td><code>PT2M</code></td><td>Longest wait for one answer</td></tr>
+        <tr><td><code>REDACTION_LLM_STYLE</code></td><td><code>full</code></td><td><code>no-reasons</code> drops the
+          reason for each proposal, for about a quarter less time</td></tr>
+        <tr><td><code>REDACTION_LLM_CONTEXT_TOKENS</code></td><td><code>8192</code></td><td>Ollama only: context window
+          asked for</td></tr>
+        <tr><td><code>REDACTION_LLM_THINK</code></td><td>model default</td><td><code>false</code> turns off a
+          reasoning model's thinking (Qwen3); much faster</td></tr>
+        <tr><th colspan="3" class="group">Licence</th></tr>
+        <tr><td><code>REDACTION_LICENCE_FILE</code></td><td>(none)</td><td>Path to your licence file inside the
+          container</td></tr>
+      </tbody>
+    </table>
+    </div>
+  </div>
+</section>
+
+<section id="api" class="alt">
+  <div class="wrap">
+    <h2>REST API</h2>
+    <p class="lead">The review page uses the same API. A job takes a document from upload to redacted PDF, with a
+      review step in between.</p>
+<pre><code># 1. Upload. Optional: layers (rules, ner, llm; default all this server has),
+#    an instruction for the language model, and terms to remove wherever they appear.
+curl -F file=@letter.pdf -F layers=rules -F layers=ner -F layers=llm \
+     -F instruction="the patient, not the staff" -F terms="KP-48213" \
+     http://localhost:8080/api/v1/jobs
+#    -&gt; 202 {"id":"&lt;job&gt;","status":"PROPOSING",...}
+
+# 2. Poll until PROPOSED; the proposals have ids p1, p2, ...
+curl http://localhost:8080/api/v1/jobs/&lt;job&gt;
+
+# 3. Redact the ones you approve, or send no body to approve the preselected ones.
+curl -X POST -H 'Content-Type: application/json' -d '{"approve":["p1","p3"]}' \
+     http://localhost:8080/api/v1/jobs/&lt;job&gt;/redact
+
+# 4. Poll until DONE, then fetch the PDF and the verification report.
+curl -o redacted.pdf http://localhost:8080/api/v1/jobs/&lt;job&gt;/pdf
+curl http://localhost:8080/api/v1/jobs/&lt;job&gt;/report
+
+# 5. Delete the job and its files (otherwise they expire).
+curl -X DELETE http://localhost:8080/api/v1/jobs/&lt;job&gt;</code></pre>
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>Endpoint</th><th>What it does</th></tr></thead>
+      <tbody>
+        <tr><td><code>POST /api/v1/jobs</code></td><td>Upload a PDF and start finding proposals</td></tr>
+        <tr><td><code>GET /api/v1/jobs/{id}</code></td><td>Status (PROPOSING, PROPOSED, REDACTING, DONE, FAILED),
+          proposals, and once done the confidence and report</td></tr>
+        <tr><td><code>POST /api/v1/jobs/{id}/terms</code></td><td>While PROPOSED: add every occurrence of
+          <code>{"term": "..."}</code></td></tr>
+        <tr><td><code>POST /api/v1/jobs/{id}/redact</code></td><td>Burn the approved proposals and verify</td></tr>
+        <tr><td><code>GET /api/v1/jobs/{id}/pdf</code></td><td>The redacted PDF</td></tr>
+        <tr><td><code>GET /api/v1/jobs/{id}/report</code></td><td>The verification report (JSON)</td></tr>
+        <tr><td><code>GET /api/v1/jobs/{id}/review</code></td><td>Page images and each proposal's boxes, for building
+          your own review screen</td></tr>
+        <tr><td><code>DELETE /api/v1/jobs/{id}</code></td><td>Delete the job and its files</td></tr>
+        <tr><td><code>GET /api/v1/layers</code></td><td>The layers this server offers, its language model and where
+          it sends page text, and the edition</td></tr>
+        <tr><td><code>POST /api/v1/redactions</code></td><td>Small files in one request: the preselected proposals
+          burned, the PDF returned, the result in <code>X-Redaction-*</code> headers</td></tr>
+        <tr><td><code>GET /actuator/health</code></td><td>Health check</td></tr>
+      </tbody>
+    </table>
+    </div>
+  </div>
+</section>
+
+<section id="results">
+  <div class="wrap">
+    <h2>Reading the result</h2>
+    <p class="lead">After burning, Excisa reads the output again and reports one of three results. It never claims
+      more than it checked.</p>
+    <div class="grid">
+      <div class="card">
+        <h3>Verified</h3>
+        <p>None of the approved text can be found anywhere in the output: page text, form fields, bookmarks,
+          metadata or anywhere else in the file.</p>
+      </div>
+      <div class="card">
+        <h3>Failed</h3>
+        <p>Some approved text is still in the file, often a repeat that wasn't proposed. The result lists it and
+          outlines it on the pages. Add it and redact again.</p>
+      </div>
+      <div class="card">
+        <h3>Unverified</h3>
+        <p>Something couldn't be checked by reading text, such as a scanned page. Scanned pages are read again with
+          OCR and anything still readable is listed; check those by eye.</p>
+      </div>
+    </div>
+    <p>The result also lists anything that was removed but not searched for: very short items (fewer than 3 letters
+      or digits), drawn areas, and items on scanned pages.</p>
+    <p>Verification checks that what you approved is gone. It can't tell you what nobody proposed, so review still
+      matters.</p>
+  </div>
+</section>
+
+<section id="data" class="alt">
+  <div class="wrap">
+    <h2>Where your documents go</h2>
+    <ul class="plain">
+      <li><b>Nowhere outside the container</b>, unless you connect a language model, and then only to the server you
+        name.</li>
+      <li><b>Job files</b> (the upload, page images, the output) live in one folder per job. They're deleted when you
+        delete the job, when it expires (an hour by default), and when the service stops; leftovers are swept at
+        startup. Jobs are kept in memory only, so a restart ends them.</li>
+      <li><b>Logs</b> never contain document text: errors name the job and the cause, not the content.</li>
+      <li><b>No telemetry</b>, no update checks, and the licence is checked offline.</li>
+      <li>The container runs as a non-root user. Put it behind your own HTTPS proxy and access control: it has no
+        login of its own.</li>
+    </ul>
+  </div>
+</section>
+
+<section id="licence">
+  <div class="wrap">
+    <h2>Licence file</h2>
+    <p>A licence file removes the watermark. Mount it read-only and name it:</p>
+<pre><code>docker run -d -p 8080:8080 -m 4g \
+  -v /etc/excisa/licence.json:/app/licence.json:ro \
+  -e REDACTION_LICENCE_FILE=/app/licence.json \
+  ghcr.io/excisa/excisa:&lt;version&gt;</code></pre>
+    <p>The startup log names the licensee and expiry, and warns from 30 days before it. An expired licence brings the
+      watermark back; nothing else stops. A file that's named but missing or not signed by us stops the service at
+      startup, so a typo can't silently watermark your output.</p>
+  </div>
+</section>
+
+<section id="limits" class="alt">
+  <div class="wrap">
+    <h2>Known limits</h2>
+    <ul class="plain">
+      <li><b>Dynamic XFA forms</b>, whose pages are generated from XFA, are refused: they can't be redacted safely. A
+        hybrid form's XFA copy is removed, and the review page says so.</li>
+      <li><b>Digital signatures</b> stop being valid, since redacting rewrites the file. If an approved item appears in
+        a signature itself, redaction is refused.</li>
+      <li><b>Drawn areas</b> remove text and image pixels underneath, but vector graphics (lines, shapes) are only
+        covered, and stay in the file under the box.</li>
+      <li><b>Burned photos and scans</b> stored as JPEG or JPEG 2000 are written back losslessly, so the file can
+        grow several times larger.</li>
+      <li><b>OCR</b> is English by default. Other languages need their data mounted and
+        <code>REDACTION_OCR_LANGUAGE</code> set.</li>
+    </ul>
+    <p>Questions or a document that doesn't behave? <a href="mailto:hello@excisa.com">hello@excisa.com</a>. Security
+      reports: <a href="mailto:security@excisa.com">security@excisa.com</a>.</p>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <div>
+      <picture>
+        <source srcset="/img/excisa-dark.svg" media="(prefers-color-scheme: dark)">
+        <img src="/img/excisa-light.svg" alt="Excisa">
+      </picture>
+      <p>Excisa is a product of Corless Services,<br>Alberta, Canada.</p>
+    </div>
+    <ul>
+      <li><a href="mailto:hello@excisa.com">hello@excisa.com</a></li>
+      <li><a href="mailto:sales@excisa.com">sales@excisa.com</a></li>
+      <li><a href="mailto:security@excisa.com">security@excisa.com</a></li>
+    </ul>
+    <ul>
+      <li><a href="/docs.html">Documentation</a></li>
+      <li><a href="/icepdf-support.html">icepdf support</a></li>
+      <li><a href="https://github.com/pcorless/icepdf">icepdf on GitHub</a></li>
+      <li>This site sets no cookies and has no analytics.</li>
+    </ul>
+  </div>
+  <div class="wrap"><p class="legal">© 2026 Corless Services. Excisa is a trademark of Corless Services.</p></div>
+</footer>
+</body>
+</html>
