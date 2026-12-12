@@ -72,7 +72,7 @@
     <h2>Quick start</h2>
     <p>Excisa is one Docker image. It contains the service, the review page, our names model and English OCR. It
       needs nothing else to run.</p>
-<pre><code>docker run -d --name excisa -p 8080:8080 -m 4g ghcr.io/excisa/excisa:&lt;version&gt;</code></pre>
+<pre><code>docker run -d --name excisa -p 8080:8080 -m 4g --cpus 4 ghcr.io/excisa/excisa:&lt;version&gt;</code></pre>
     <p>Open <code>http://localhost:8080/</code>, upload a PDF, review what was found, and redact. Startup takes about
       10 seconds; <code>docker ps</code> shows the container as <code>healthy</code> once it's ready.</p>
     <p>Without a licence file, every page of the redacted PDF is watermarked "Excisa unlicensed - evaluation and
@@ -119,8 +119,10 @@
     </div>
     <p>A vCPU here is one hardware thread, as in a cloud instance. Even 4 vCPUs handles far more than a records or
       legal team redacts in a day.</p>
-    <p><b>Memory.</b> About 2 GB at rest with names and OCR, and up to 3.7 GB with four documents in progress at once.
-      Give the container at least 4 GB, and more for heavy parallel use.</p>
+    <p><b>Memory.</b> Give the container at least 4 GB, and a CPU limit (<code>--cpus</code>). Excisa works on one
+      document per CPU at once, but no more than its memory allows, and queues the rest; the startup log says how many
+      and why. In a 4 GB, 4-vCPU container, 16 documents sent at once over and over peaked at 3.3 GB. For more
+      documents at once, add CPUs and about 200 MB of memory for each.</p>
     <p><b>Language model.</b> qwen2.5:14b (about 10 GB) fits a 16 GB GPU. Asking about 2 pages at once is about 30%
       faster than one at a time on such a card. A server GPU with vLLM batches many more.</p>
     <p class="muted small note">Measured on one 16-core desktop (Ryzen 9 5900XT, dual-channel memory) and one consumer
@@ -186,7 +188,7 @@
     <p>The language model runs beside Excisa, ideally on a GPU, never inside it. Point Excisa at one of these.</p>
     <h3>Ollama</h3>
 <pre><code>ollama pull qwen2.5:14b
-docker run -d -p 8080:8080 -m 4g --add-host=host.docker.internal:host-gateway \
+docker run -d -p 8080:8080 -m 4g --cpus 4 --add-host=host.docker.internal:host-gateway \
   -e REDACTION_LLM_OLLAMA_URL=http://host.docker.internal:11434 \
   -e REDACTION_LLM_PARALLEL=2 \
   ghcr.io/excisa/excisa:&lt;version&gt;</code></pre>
@@ -194,7 +196,7 @@ docker run -d -p 8080:8080 -m 4g --add-host=host.docker.internal:host-gateway \
       waits. qwen2.5:14b is the model we test against and recommend.</p>
     <h3>Any OpenAI-compatible server</h3>
     <p>vLLM, llama.cpp's server, LM Studio, or a hosted service your organisation has an agreement with:</p>
-<pre><code>docker run -d -p 8080:8080 -m 4g \
+<pre><code>docker run -d -p 8080:8080 -m 4g --cpus 4 \
   -e REDACTION_LLM_OPENAI_URL=http://gpu-server:8000/v1 \
   -e REDACTION_LLM_MODEL=Qwen/Qwen2.5-14B-Instruct \
   -e REDACTION_LLM_API_KEY=... \
@@ -224,6 +226,8 @@ docker run -d -p 8080:8080 -m 4g --add-host=host.docker.internal:host-gateway \
         <tr><th colspan="3" class="group">Jobs</th></tr>
         <tr><td><code>REDACTION_JOBS_TTL</code></td><td><code>PT1H</code></td><td>How long a job and its files are kept
           (ISO 8601 duration)</td></tr>
+        <tr><td><code>REDACTION_DOCUMENTS_AT_ONCE</code></td><td>one per CPU, within memory</td><td>Documents worked on
+          at once; the rest wait their turn</td></tr>
         <tr><td><code>REDACTION_JOBS_DIR</code></td><td><code>/tmp/redaction-jobs</code></td><td>Where job files live
           while a job exists</td></tr>
         <tr><td><code>SPRING_SERVLET_MULTIPART_MAX_FILE_SIZE</code></td><td><code>200MB</code></td><td>Largest
@@ -364,7 +368,7 @@ curl -X DELETE http://localhost:8080/api/v1/jobs/&lt;job&gt;</code></pre>
   <div class="wrap">
     <h2>Licence file</h2>
     <p>A licence file removes the watermark. Mount it read-only and name it:</p>
-<pre><code>docker run -d -p 8080:8080 -m 4g \
+<pre><code>docker run -d -p 8080:8080 -m 4g --cpus 4 \
   -v /etc/excisa/licence.json:/app/licence.json:ro \
   -e REDACTION_LICENCE_FILE=/app/licence.json \
   ghcr.io/excisa/excisa:&lt;version&gt;</code></pre>
