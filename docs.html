@@ -99,8 +99,8 @@
           every word</td></tr>
         <tr><td>Scanned pages</td><td>0.5 to 1.5 s a page for OCR, typically, 2 pages at once by default</td><td>OCR at
           300 dpi</td></tr>
-        <tr><td>With the language model</td><td>about 200 pages an hour per consumer GPU</td><td>The model: 4 to 12 s
-          for an ordinary page, up to a minute for a roster with dozens of names</td></tr>
+        <tr><td>With the language model</td><td>about 150 pages an hour per consumer GPU</td><td>The model: 8 to 15 s
+          for an ordinary page, up to 2 minutes for a roster with dozens of names</td></tr>
       </tbody>
     </table>
     </div>
@@ -251,7 +251,8 @@ docker run -d -p 8080:8080 -m 4g --cpus 4 --add-host=host.docker.internal:host-g
           on that server; required with an OpenAI-compatible API</td></tr>
         <tr><td><code>REDACTION_LLM_PARALLEL</code></td><td><code>1</code></td><td>Pages asked about at once; match the
           server's slots</td></tr>
-        <tr><td><code>REDACTION_LLM_TIMEOUT</code></td><td><code>PT2M</code></td><td>Longest wait for one answer</td></tr>
+        <tr><td><code>REDACTION_LLM_TIMEOUT</code></td><td><code>PT5M</code></td><td>Longest wait for one answer,
+          including time queued at the model server</td></tr>
         <tr><td><code>REDACTION_LLM_STYLE</code></td><td><code>full</code></td><td><code>no-reasons</code> drops the
           reason for each proposal, for about a quarter less time</td></tr>
         <tr><td><code>REDACTION_LLM_CONTEXT_TOKENS</code></td><td><code>8192</code></td><td>Ollama only: context window

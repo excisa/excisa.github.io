@@ -203,19 +203,21 @@
     <p class="lead">On 27 synthetic documents (36 pages, 913 labelled items, including scans, tables, forms and
       rosters), with no manual review:</p>
     <div class="stats">
-      <div class="stat"><b>96%</b><span>removed, with rules, names and the language model</span></div>
+      <div class="stat"><b>99.7%</b><span>removed, with rules and our names model</span></div>
       <div class="stat"><b>100%</b><span>of e-mail, phone, card, address, ID and date-of-birth labels</span></div>
-      <div class="stat"><b>92%</b><span>of names, counting every written form</span></div>
+      <div class="stat"><b>99%</b><span>of names, counting every written form</span></div>
       <div class="stat"><b>0</b><span>removed passages left in the output text</span></div>
     </div>
     <p class="muted small note">"Removed" counts what was gone from the output with every proposal accepted as is; a
-      reviewer adds what's missed. Language model: qwen2.5:14b on one consumer GPU, about 23 s a page. Rules and names
-      alone: about 60 ms a page, 78% removed.</p>
+      reviewer adds what's missed. We tuned on these documents; on three sets of names held back from tuning, every
+      name (131) was removed. Rules and names take about 0.4 s a page. The language model doesn't change these
+      numbers: it's there for instructions like "the patient, not the staff", at about 25 s a page with qwen2.5:14b on
+      one consumer GPU.</p>
     <h3 class="sub">Throughput</h3>
     <div class="stats">
       <div class="stat"><b>~2,000</b><span>pages an hour per vCPU, with rules and names</span></div>
       <div class="stat"><b>~8,300</b><span>pages an hour on 4 vCPUs, the free edition's limit</span></div>
-      <div class="stat"><b>~200</b><span>pages an hour per consumer GPU, with the language model</span></div>
+      <div class="stat"><b>~150</b><span>pages an hour per consumer GPU, with the language model</span></div>
       <div class="stat"><b>~4 GB</b><span>of memory, with names and OCR</span></div>
     </div>
     <p class="muted small note">The whole job flow on the same documents, on one 16-core desktop and one 16 GB GPU.
