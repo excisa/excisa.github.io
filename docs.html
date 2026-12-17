@@ -55,6 +55,7 @@
         <li><a href="#sizing">Sizing and throughput</a></li>
         <li><a href="#review">The review page</a></li>
         <li><a href="#layers">Detection layers</a></li>
+        <li><a href="#languages">Languages</a></li>
         <li><a href="#language-model">Connecting a language model</a></li>
         <li><a href="#settings">Settings</a></li>
         <li><a href="#api">REST API</a></li>
@@ -70,8 +71,8 @@
 <section id="quick-start" class="alt">
   <div class="wrap">
     <h2>Quick start</h2>
-    <p>Excisa is one Docker image. It contains the service, the review page, our names model and English OCR. It
-      needs nothing else to run.</p>
+    <p>Excisa is one Docker image. It contains the service, the review page, our names model and English, German and
+      French OCR. It needs nothing else to run.</p>
 <pre><code>docker run -d --name excisa -p 8080:8080 -m 4g --cpus 4 ghcr.io/excisa/excisa:&lt;version&gt;</code></pre>
     <p>Open <code>http://localhost:8080/</code>, upload a PDF, review what was found, and redact. Startup takes about
       10 seconds; <code>docker ps</code> shows the container as <code>healthy</code> once it's ready.</p>
@@ -160,10 +161,9 @@
     <div class="grid">
       <div class="card layer rules">
         <h3>Rules</h3>
-        <p>E-mail addresses, phone numbers (North American, international and UK/Australian national formats),
-          card numbers (Luhn-checked), postal addresses (US, UK, Canada, Australia), ID numbers (SSN, UK NI,
-          IBAN, and labelled numbers such as passport, MRN or policy numbers) and labelled dates of birth. Always
-          on.</p>
+        <p>E-mail addresses, phone numbers, card numbers (Luhn-checked), postal addresses, ID numbers (with their
+          check digits where they have them, and labelled numbers such as passport, MRN or policy numbers) and
+          labelled dates of birth, in the formats of the <a href="#languages">languages</a> you set. Always on.</p>
       </div>
       <div class="card layer names">
         <h3>Names</h3>
@@ -182,7 +182,66 @@
   </div>
 </section>
 
-<section id="language-model" class="alt">
+<section id="languages" class="alt">
+  <div class="wrap">
+    <h2>Languages</h2>
+    <p class="lead">Set the languages your documents are written in with <code>REDACTION_LANGUAGES</code>, such as
+      <code>de,en</code> (default <code>en</code>). Every language's rules run on every page, since a German letter can
+      quote a Swiss phone number. Scanned pages are read with OCR in all the languages set.</p>
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>Language</th><th>Rules for</th><th>Status</th></tr></thead>
+      <tbody>
+        <tr><td>English (<code>en</code>)</td><td>US, UK, Canada and Australia: national phone numbers, postal
+          addresses, SSN and ITIN, UK National Insurance numbers, labelled ID numbers (passport, MRN, policy...) and
+          labelled dates of birth</td><td>Supported</td></tr>
+        <tr><td>German (<code>de</code>)</td><td>Germany, Austria and Switzerland: national phone numbers, street
+          addresses, postcodes and Postfach; Steuer-ID, Rentenversicherungsnummer, Krankenversichertennummer, Austrian
+          SVNR and Swiss AHV, each with its check digits; labelled ID numbers (Personalausweis, Versichertennummer,
+          Kundennummer...) and dates of birth (Geburtsdatum, geb., geboren am)</td><td>Preview</td></tr>
+        <tr><td>French (<code>fr</code>)</td><td>So far only the Swiss formats shared with German (phone numbers, AHV,
+          <code>CH-</code> postcodes), and French OCR</td><td>Planned next, for France, Belgium, Switzerland and
+          Luxembourg</td></tr>
+      </tbody>
+    </table>
+    </div>
+    <p>In every language: e-mail addresses, international phone numbers (with a leading <code>+</code>), card numbers
+      and IBANs. The names model finds names in German as well as in English; the language model reads any language,
+      and its instruction can be written in the documents' language.</p>
+    <p>We call a language <b>supported</b> when, on its evaluation set and on pages written without looking at the
+      rules, at least 95% of names are removed without review, every document passes verification, and nothing
+      removed is left in the file. Measured with rules and names, the default setup, burning only what starts ticked:</p>
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>Test documents</th><th>English</th><th>German</th></tr></thead>
+      <tbody>
+        <tr><td>Evaluation set (27 documents, 36 pages: letters, forms, invoices, case files, minutes, rosters,
+          scans)</td><td>910 of 911 items removed, names 99%, every document verified</td><td>882 of 884 items removed,
+          names 99%, 26 of 27 verified</td></tr>
+        <tr><td>Pages of names written without looking at the rules</td><td>104 of 104 names</td><td>83 of 91
+          names (91%)</td></tr>
+        <tr><td>A German page set written before the German rules (8 pages)</td><td></td><td>88 of 89 items,
+          every page verified</td></tr>
+      </tbody>
+    </table>
+    </div>
+    <p>With the language model added (qwen2.5:14b, the default instruction), the German page set reaches 89 of 89; the
+      evaluation set stays at 882 of 884.</p>
+    <p><b>Before German is supported:</b></p>
+    <ul class="plain">
+      <li>A surname that also begins a longer word, such as Klein in the town name Kleinwaldau, is removed, but
+        verification then finds it inside the longer word and reports the document as failed. Nothing is left
+        behind; the check is stricter than it needs to be. German compound words make this more common.</li>
+      <li>Some names are missed or start unticked: firms and towns taken for surnames, a capitalised noun at the
+        start of a line, a first name alone in a table column. A single word the names model isn't sure of starts
+        unticked, so check those before redacting.</li>
+    </ul>
+    <p>Set only the languages your documents are in: with German added, English documents get about 5% more address
+      and 7% more phone number proposals.</p>
+  </div>
+</section>
+
+<section id="language-model">
   <div class="wrap">
     <h2>Connecting a language model</h2>
     <p>The language model runs beside Excisa, ideally on a GPU, never inside it. Point Excisa at one of these.</p>
@@ -215,7 +274,7 @@ docker run -d -p 8080:8080 -m 4g --cpus 4 --add-host=host.docker.internal:host-g
   </div>
 </section>
 
-<section id="settings">
+<section id="settings" class="alt">
   <div class="wrap">
     <h2>Settings</h2>
     <p>Set as environment variables (<code>-e NAME=value</code>). All are optional.</p>
@@ -232,15 +291,17 @@ docker run -d -p 8080:8080 -m 4g --cpus 4 --add-host=host.docker.internal:host-g
           while a job exists</td></tr>
         <tr><td><code>SPRING_SERVLET_MULTIPART_MAX_FILE_SIZE</code></td><td><code>200MB</code></td><td>Largest
           upload (also set <code>..._MAX_REQUEST_SIZE</code>)</td></tr>
-        <tr><th colspan="3" class="group">Names and OCR</th></tr>
+        <tr><th colspan="3" class="group">Languages, names and OCR</th></tr>
+        <tr><td><code>REDACTION_LANGUAGES</code></td><td><code>en</code></td><td>The documents' languages, such as
+          <code>de,en</code>: their rules, and OCR with their data (<a href="#languages">Languages</a>)</td></tr>
         <tr><td><code>REDACTION_NER_MODEL_DIR</code></td><td>the model in the image</td><td>Another names model's folder;
           empty turns names off</td></tr>
         <tr><td><code>REDACTION_NER_MIN_SCORE</code></td><td>the model's</td><td>Lowest confidence proposed as a
           name</td></tr>
         <tr><td><code>REDACTION_OCR_TESSDATA</code></td><td><code>/app/tessdata</code></td><td>OCR language data; empty
           turns OCR off</td></tr>
-        <tr><td><code>REDACTION_OCR_LANGUAGE</code></td><td><code>eng</code></td><td>OCR language(s), such as
-          <code>eng+fra</code>, if their data is in the folder</td></tr>
+        <tr><td><code>REDACTION_OCR_LANGUAGE</code></td><td>from <code>REDACTION_LANGUAGES</code></td><td>Other OCR
+          language(s), such as <code>eng+ita</code>, if their data is in the folder</td></tr>
         <tr><td><code>REDACTION_OCR_INSTANCES</code></td><td><code>2</code></td><td>Pages read with OCR at once</td></tr>
         <tr><th colspan="3" class="group">Language model</th></tr>
         <tr><td><code>REDACTION_LLM_OLLAMA_URL</code></td><td>(none)</td><td>An Ollama server</td></tr>
@@ -268,7 +329,7 @@ docker run -d -p 8080:8080 -m 4g --cpus 4 --add-host=host.docker.internal:host-g
   </div>
 </section>
 
-<section id="api" class="alt">
+<section id="api">
   <div class="wrap">
     <h2>REST API</h2>
     <p class="lead">The review page uses the same API. A job takes a document from upload to redacted PDF, with a
@@ -319,7 +380,7 @@ curl -X DELETE http://localhost:8080/api/v1/jobs/&lt;job&gt;</code></pre>
   </div>
 </section>
 
-<section id="results">
+<section id="results" class="alt">
   <div class="wrap">
     <h2>Reading the result</h2>
     <p class="lead">After burning, Excisa reads the output again and reports one of three results. It never claims
@@ -348,7 +409,7 @@ curl -X DELETE http://localhost:8080/api/v1/jobs/&lt;job&gt;</code></pre>
   </div>
 </section>
 
-<section id="data" class="alt">
+<section id="data">
   <div class="wrap">
     <h2>Where your documents go</h2>
     <ul class="plain">
@@ -365,7 +426,7 @@ curl -X DELETE http://localhost:8080/api/v1/jobs/&lt;job&gt;</code></pre>
   </div>
 </section>
 
-<section id="licence">
+<section id="licence" class="alt">
   <div class="wrap">
     <h2>Licence file</h2>
     <p>A licence file removes the watermark. Mount it read-only and name it:</p>
@@ -379,7 +440,7 @@ curl -X DELETE http://localhost:8080/api/v1/jobs/&lt;job&gt;</code></pre>
   </div>
 </section>
 
-<section id="limits" class="alt">
+<section id="limits">
   <div class="wrap">
     <h2>Known limits</h2>
     <ul class="plain">
@@ -391,8 +452,8 @@ curl -X DELETE http://localhost:8080/api/v1/jobs/&lt;job&gt;</code></pre>
         covered, and stay in the file under the box.</li>
       <li><b>Burned photos and scans</b> stored as JPEG or JPEG 2000 are written back losslessly, so the file can
         grow several times larger.</li>
-      <li><b>OCR</b> is English by default. Other languages need their data mounted and
-        <code>REDACTION_OCR_LANGUAGE</code> set.</li>
+      <li><b>OCR</b> reads the languages in <code>REDACTION_LANGUAGES</code>; English, German and French data are in
+        the image. Others need their data mounted and <code>REDACTION_OCR_LANGUAGE</code> set.</li>
     </ul>
     <p>Questions or a document that doesn't behave? <a href="mailto:hello@excisa.com">hello@excisa.com</a>. Security
       reports: <a href="mailto:security@excisa.com">security@excisa.com</a>.</p>
