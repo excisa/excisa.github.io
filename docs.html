@@ -185,65 +185,50 @@
 <section id="languages" class="alt">
   <div class="wrap">
     <h2>Languages</h2>
-    <p class="lead">Set the languages your documents are written in with <code>REDACTION_LANGUAGES</code>, such as
-      <code>de,en</code> (default <code>en</code>). Every language's rules run on every page, since a German letter can
-      quote a Swiss phone number. Scanned pages are read with OCR in all the languages set.</p>
+    <p class="lead">English, German and French, across ten countries. Phone numbers, addresses and national ID numbers
+      are recognised the way each country writes them, ID numbers are checked against their check digits, and names are
+      found in all three languages.</p>
     <div class="table-wrap">
     <table>
-      <thead><tr><th>Language</th><th>Rules for</th><th>Status</th></tr></thead>
+      <thead><tr><th>Language</th><th>Countries</th><th>Recognised</th><th>Status</th></tr></thead>
       <tbody>
-        <tr><td>English (<code>en</code>)</td><td>US, UK, Canada and Australia: national phone numbers, postal
-          addresses, SSN and ITIN, UK National Insurance numbers, labelled ID numbers (passport, MRN, policy...) and
-          labelled dates of birth</td><td>Supported</td></tr>
-        <tr><td>German (<code>de</code>)</td><td>Germany, Austria and Switzerland: national phone numbers, street
-          addresses, postcodes and Postfach; Steuer-ID, Rentenversicherungsnummer, Krankenversichertennummer, Austrian
-          SVNR and Swiss AHV, each with its check digits; labelled ID numbers (Personalausweis, Versichertennummer,
-          Kundennummer...) and dates of birth (Geburtsdatum, geb., geboren am)</td><td>Preview</td></tr>
-        <tr><td>French (<code>fr</code>)</td><td>France, Belgium, Switzerland and Luxembourg: national phone numbers,
-          street addresses (number first, or after the street as in Belgium and Switzerland), résidences and lieux-dits,
-          postcodes, CEDEX, BP and case postale; NIR (numéro de sécurité sociale), numéro fiscal, Belgian national
-          register number, Luxembourg national identification number and Swiss AVS, each with its check digits; labelled
-          ID numbers (passeport, matricule, n° client...) and dates of birth (date de naissance, né(e) le); names
-          written "NOM Prénom"</td><td>Supported</td></tr>
+        <tr><td>English (<code>en</code>)</td><td>US, UK, Canada, Australia</td><td>Phone numbers, postal addresses
+          and PO boxes, SSN and ITIN, National Insurance numbers</td><td>Supported</td></tr>
+        <tr><td>German (<code>de</code>)</td><td>Germany, Austria, Switzerland</td><td>Phone numbers, addresses and
+          Postfach, Steuer-ID, Rentenversicherungsnummer, Krankenversichertennummer, SVNR, AHV</td><td>Supported</td></tr>
+        <tr><td>French (<code>fr</code>)</td><td>France, Belgium, Luxembourg, Switzerland</td><td>Phone numbers,
+          addresses in either order, CEDEX and BP, NIR, numéro fiscal, Belgian national register number, Luxembourg
+          matricule, AVS</td><td>Supported</td></tr>
       </tbody>
     </table>
     </div>
-    <p>In every language: e-mail addresses, international phone numbers (with a leading <code>+</code>), card numbers
-      and IBANs. The names model finds names in German and French as well as in English; the language model reads any language,
-      and its instruction can be written in the documents' language.</p>
-    <p>We call a language <b>supported</b> when, on its evaluation set and on pages written without looking at the
-      rules, at least 95% of names are removed without review, every document passes verification, and nothing
-      removed is left in the file. Measured with rules and names, the default setup, burning only what starts ticked:</p>
+    <p>In every language: names (including "Surname, First" and "NOM Prénom" in tables), e-mail addresses,
+      international phone numbers, card numbers, IBANs, and labelled ID numbers and dates of birth (passport, MRN,
+      Personalausweis, n° client; date of birth, Geburtsdatum, né(e) le). The language model reads any language, and
+      its instruction can be written in yours.</p>
+    <p>Turn languages on with <code>REDACTION_LANGUAGES</code>, such as <code>de,en</code> (default <code>en</code>).
+      Every language's rules run on every page, so a German letter that quotes a Swiss phone number is covered, and
+      scanned pages are read in all of them. Set only the languages your documents are in: each adds a few percent
+      more proposals on documents in other languages.</p>
+    <h3>How well it works</h3>
+    <p>A language is supported when at least 95% of names are removed without review, every document passes
+      verification, and nothing removed is left in the file. Measured with the default setup (rules and names, burning
+      only what starts ticked):</p>
     <div class="table-wrap">
     <table>
-      <thead><tr><th>Test documents</th><th>English</th><th>German</th><th>French</th></tr></thead>
+      <thead><tr><th></th><th>English</th><th>German</th><th>French</th></tr></thead>
       <tbody>
-        <tr><td>Evaluation set (27 documents, 36 pages: letters, forms, invoices, case files, minutes, rosters,
-          scans)</td><td>910 of 911 items removed, names 99%, every document verified</td><td>882 of 884 items removed,
-          names 99%, 26 of 27 verified</td><td>872 of 882 items removed, names 99%, every document verified</td></tr>
-        <tr><td>Pages of names written without looking at the rules</td><td>104 of 104 names</td><td>83 of 91
-          names (91%)</td><td>78 of 79 names (99%)</td></tr>
-        <tr><td>A page set in the language written before its rules (8 pages each)</td><td></td><td>88 of 89 items,
-          every page verified</td><td>91 of 92 items, every page verified</td></tr>
+        <tr><td>Evaluation set (27 documents: letters, forms, invoices, case files, minutes, rosters, scans)</td>
+          <td>910 of 911 items; names 407 of 410</td><td>884 of 885 items; names 393 of 394</td>
+          <td>872 of 882 items; names 384 of 385</td></tr>
+        <tr><td>Name pages written without looking at the rules</td><td>131 of 131 names</td>
+          <td>161 of 164 names</td><td>78 of 79 names</td></tr>
+        <tr><td>Documents failing verification</td><td>None</td><td>None</td><td>None</td></tr>
       </tbody>
     </table>
     </div>
-    <p>With the language model added (qwen2.5:14b, the default instruction), the German page set reaches 89 of 89 and the
-      evaluation set stays at 882 of 884; in French, the page set reaches 92 of 92, the names pages 79 of 79 and the
-      evaluation set 878 of 882. What French still misses: ten-digit phone numbers written run together with no
-      "Tél." before them, a nickname, and a date of birth whose label is a table header.</p>
-    <p><b>Before German is supported:</b></p>
-    <ul class="plain">
-      <li>A surname that also begins a longer word, such as Klein in the town name Kleinwaldau, is removed, but
-        verification then finds it inside the longer word and reports the document as failed. Nothing is left
-        behind; the check is stricter than it needs to be. German compound words make this more common.</li>
-      <li>Some names are missed or start unticked: firms and towns taken for surnames, a capitalised noun at the
-        start of a line, a first name alone in a table column. A single word the names model isn't sure of starts
-        unticked, so check those before redacting.</li>
-    </ul>
-    <p>Set only the languages your documents are in: with German added, English documents get about 5% more address
-      and 7% more phone number proposals; with French added, about 2% more address and 8% more phone number
-      proposals, mostly from the Swiss formats.</p>
+    <p>Adding the language model (qwen2.5:14b) finds the last addresses, phone numbers and ID numbers on the German
+      and French test pages.</p>
   </div>
 </section>
 
